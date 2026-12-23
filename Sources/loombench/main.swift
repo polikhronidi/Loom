@@ -283,8 +283,33 @@ func hitBench() {
     exit(0)
 }
 
+extension LoomMetrics: RowsBenchMetrics {}
+
+private struct WindowRowsHost: RowsBenchHost {
+    let window: NSWindow
+    let view: LoomView
+    var runtime: LoomRuntime { view.runtime }
+    var metrics: LoomMetrics { view.metrics }
+
+    init(document: LoomCore.Document, size: CGSize) {
+        window = NSWindow(contentRect: CGRect(x: -12000, y: -12000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        view = LoomView(document: document, theme: .light, frame: CGRect(origin: .zero, size: size), trust: .app)
+        window.contentView = view
+    }
+
+    func show() { window.orderFrontRegardless() }
+    func updateNow() { view.updateNow() }
+    func close() { window.close() }
+    static func begin() { CATransaction.begin() }
+    static func commit() { CATransaction.commit() }
+    static func flush() { CATransaction.flush() }
+    static func instructions() -> Double { Double(LoomBenchCounters.counters()?.instructions ?? 0) }
+}
+
 if args.count >= 2, args[1] == "rows" {
-    rowsBench(count: args.count >= 3 ? Int(args[2]) ?? 400 : 400, iterations: args.count >= 4 ? Int(args[3]) ?? 10 : 10, variant: args.count >= 5 ? args[4] : "inline")
+    NSApplication.shared.setActivationPolicy(.accessory)
+    rowsBench(WindowRowsHost.self, count: args.count >= 3 ? Int(args[2]) ?? 400 : 400, iterations: args.count >= 4 ? Int(args[3]) ?? 10 : 10, variant: args.count >= 5 ? args[4] : "inline")
 } else if args.count >= 2, args[1] == "create" {
     NSApplication.shared.setActivationPolicy(.accessory)
     createBench(sections: args.count >= 3 ? Int(args[2]) ?? 200 : 200, iterations: args.count >= 4 ? Int(args[3]) ?? 200 : 200)

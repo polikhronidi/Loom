@@ -289,16 +289,27 @@ final class LazyGridLayoutTests: XCTestCase {
             }
         }
         """)
-        let items = (100..<500).map { cell($0, h: Double($0 / 60)) }
-        let rt = LoomRuntime(document: document, initialState: ["items": .list(items)], trust: .app)
+        let items = (0..<700).map { cell($0, h: Double($0 / 60)) }
+        let rt = LoomRuntime(document: document, initialState: ["items": .list(Array(items[300...]))], trust: .app)
+        let engine = LayoutEngine(measurer: FixedMeasurer())
         let rows = try forEach(rt)
-        LayoutEngine(measurer: FixedMeasurer()).layout(rt.root, in: CGSize(width: 320, height: 480))
-        let page = (0..<100).map { LoomListOp.insert(at: $0, record: cell($0, h: Double($0 / 60))) }
-        let before = rt.stats.evaluations
-        XCTAssertTrue(rt.applyListOps("items", page))
-        _ = rt.flush()
-        XCTAssertEqual(rows.stickyRows, Array(stride(from: 0, to: 500, by: 60)))
-        XCTAssertLessThanOrEqual(rt.stats.evaluations - before, page.count + 1)
+        let size = CGSize(width: 320, height: 480)
+        engine.layout(rt.root, in: size)
+        for start in [200, 100, 0] {
+            let range = start..<(start + 100)
+            let page = start == 0
+                ? range.reversed().map { LoomListOp.insert(at: 0, record: items[$0]) }
+                : range.map { LoomListOp.insert(at: $0 - start, record: items[$0]) }
+            let before = rt.stats.evaluations
+            XCTAssertTrue(rt.applyListOps("items", page))
+            _ = rt.flush()
+            XCTAssertLessThanOrEqual(rt.stats.evaluations - before, page.count + 1)
+            let fresh = LoomRuntime(document: document, initialState: ["items": .list(Array(items[start...]))], trust: .app)
+            XCTAssertEqual(rows.stickyRows, try forEach(fresh).stickyRows)
+            engine.layout(rt.root, in: size)
+            let dayStart = range.upperBound / 60 * 60 - start
+            XCTAssertEqual(rows.stickyHeader(top: rows.rowOffsets[page.count])?.row, dayStart)
+        }
     }
 
     func testHeadersThatReadNeighboursFollowListOps() throws {
